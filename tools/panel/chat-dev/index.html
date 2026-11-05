@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat panel harness</title>
+  <link rel="stylesheet" href="chat-dev/harness.css">
+  <script type="module" src="chat-dev/harness.js"></script>
+</head>
+<body>
+<aside>
+  <h1>Chat panel harness</h1>
+  <p class="quiet">Dev only. The panel on the right is the real <code>chat.js</code> talking to a fake Hermes. Pick a scenario.</p>
+  <nav id="scenarios" aria-label="Scenarios"></nav>
+  <fieldset>
+    <legend>Panel width</legend>
+    <div id="widths"></div>
+  </fieldset>
+  <p id="note" class="note" role="status"></p>
+  <div class="actions">
+    <button type="button" id="replay">Replay</button>
+    <button type="button" id="fresh">Forget saved chats</button>
+  </div>
+  <p class="quiet small">Console: <code>__fake.hermes.drop(5000)</code>, <code>__fake.hermes.run(async (c) =&gt; c.say('Hi'))</code></p>
+</aside>
+<main><iframe id="panel" title="Chat panel preview" src="panel.html"></iframe></main>
+</body>
+</html>

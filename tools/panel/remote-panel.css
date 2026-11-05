@@ -1,0 +1,101 @@
+/* Hallmark · component: browser connection · tone: utilitarian · theme: existing extension
+ * states: default, hover, focus, active (pressed), disabled / not-yet-ready (aria-disabled), loading (aria-busy), error, success
+ * 2026-11-05 (round 2): one product with the Chat tab. Title 15px, card radius 10px / padding 14px /
+ * edge #3d3d38, side padding 16px at every width, a dedicated pressed token. On a request the
+ * solid ink button is "Allow for 1 hour", "Always allow" is the quiet grey one and "Not now" is plain
+ * text. No glow, no gradient, no icons, no shadow; buttons do not move on hover.
+ *
+ * Scope: every rule for the Browser view is under #view-browser, so none of it reaches the Chat
+ * view. Only the page itself, the shared tab strip and the [hidden] rule are global. Keep it that way:
+ * a bare element selector (button, p, h1, input...) outside #view-browser is a leak.
+ */
+:root {
+  color-scheme: dark;
+  --paper: #20201e;
+  --ink: #ededeb;
+  --quiet: #b4b4af;
+  --control: #343430;
+  --control-hover: #41413b;
+  --line: #72726a;
+  --focus: #d9d9d2;
+  --error: #ffb6a9;
+  --surface: #2a2a27;       /* a step lighter than the paper: cards */
+  --edge: #3d3d38;          /* soft edge in the surface's own tone */
+  --press: #55554e;         /* pressed fill: keeps text above 4.5:1, unlike --line */
+  --primary-hover: #d3d3cd; /* solid button, hovered; pressed is --quiet */
+  --font: var(--font-ui, system-ui, sans-serif);
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --radius: 6px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-width: 0; overflow-x: clip; }
+body { background: var(--paper); color: var(--ink); font: 14px/1.55 var(--font); }
+[hidden] { display: none !important; }
+
+/* ---- tab strip (panel-tabs.js), shared by both views ---- */
+.tabs { display: flex; gap: var(--space-sm); padding: var(--space-sm) var(--space-md) 0; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--paper); z-index: 2; }
+.tabs [role="tab"] { appearance: none; border: 0; border-bottom: 2px solid transparent; border-radius: var(--radius) var(--radius) 0 0; background: transparent; color: var(--quiet); font: inherit; cursor: pointer; white-space: nowrap; padding: 8px 14px; min-height: 40px; }
+.tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs [role="tab"]:hover { background: var(--control); }
+.tabs [role="tab"]:active { background: var(--press); }
+.tabs [role="tab"]:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.badge { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 6px; border-radius: 9px; background: var(--ink); color: var(--paper); font-size: 12px; line-height: 18px; text-align: center; }
+
+/* ---- Browser view: everything below is scoped to #view-browser ---- */
+#view-browser { max-width: 640px; padding: var(--space-md) var(--space-md) var(--space-lg); margin: 0 auto; }
+#view-browser h1 { margin: 0 0 4px; font-size: 15px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
+#view-browser h2 { margin: 0 0 var(--space-sm); font-size: 15px; line-height: 1.3; font-weight: 600; }
+#view-browser p { margin: 0 0 var(--space-md); overflow-wrap: anywhere; }
+#view-browser header { margin-bottom: var(--space-md); }
+#view-browser #status { margin: 0; }
+#view-browser header .quiet { margin: 4px 0 0; }
+#view-browser section, #view-browser footer { margin-top: 28px; }
+#view-browser .quiet { color: var(--quiet); font-size: 13px; }
+#view-browser #error { margin: 0 0 var(--space-md); color: var(--error); }
+#view-browser .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+#view-browser label { display: block; margin-bottom: var(--space-sm); font-weight: 600; }
+#view-browser input { display: block; width: 100%; min-width: 0; margin-bottom: var(--space-sm); padding: 10px 12px; background: var(--control); border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); font: inherit; }
+#view-browser input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+/* buttons: grey is the base; .primary is solid ink; .plain is text only; .text-button is a link-like action */
+#view-browser button { border: 0; border-radius: var(--radius); padding: 10px 14px; min-height: 40px; background: var(--control); color: var(--ink); font: inherit; cursor: pointer; white-space: nowrap; }
+#view-browser button:hover { background: var(--control-hover); }
+#view-browser button:active { background: var(--press); }
+#view-browser button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+#view-browser button:disabled { opacity: .6; cursor: default; }
+#view-browser button[aria-busy="true"], #view-browser button[aria-disabled="true"] { opacity: .55; cursor: default; }
+#view-browser button.primary { background: var(--ink); color: var(--paper); font-weight: 600; }
+#view-browser button.primary:hover { background: var(--primary-hover); }
+#view-browser button.primary:active { background: var(--quiet); }
+#view-browser button.plain { background: transparent; }
+#view-browser button.plain:hover { background: var(--control); }
+#view-browser button.plain:active { background: var(--press); }
+#view-browser button.text-button { padding-inline: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+#view-browser button.text-button:hover { background: transparent; color: var(--quiet); }
+
+/* cards: tone and a self-coloured edge, no shadow */
+#view-browser .card { margin-top: var(--space-md); padding: 14px; background: var(--surface); border: 1px solid var(--edge); border-radius: 10px; }
+#view-browser .card h2 { margin-bottom: 2px; }
+#view-browser .card p { margin-bottom: 0; }
+#view-browser .card .host { font-size: 15px; }
+#view-browser .card .quiet { margin-top: 2px; }
+#view-browser .card .actions { margin-top: 12px; }
+#view-browser .card > .quiet:last-child { margin-top: 12px; }
+
+#view-browser .host { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#view-browser .items { list-style: none; margin: 0; padding: 0; }
+#view-browser .item { margin-top: var(--space-md); }
+#view-browser .item p { margin: 0; }
+#view-browser .item .quiet { margin-top: 2px; }
+#view-browser .item.card { margin-top: 12px; }
+#view-browser .item.split { display: flex; gap: var(--space-md); justify-content: space-between; align-items: center; }
+#view-browser .item.split > div { min-width: 0; }
+#view-browser .item.split button { flex-shrink: 0; }
+
+#view-browser .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-top: 12px; }
+#view-browser .actions button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* a text-only button first in the row lines its words up with the text above it */
+#view-browser .actions > .plain:first-child { margin-inline-start: -10px; padding-inline: 10px; }

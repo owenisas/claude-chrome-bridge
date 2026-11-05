@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Marks the panel's plain-browser modules as ES modules so node --test can import them. Not copied into the extension."
+}

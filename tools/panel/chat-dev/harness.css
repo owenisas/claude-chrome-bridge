@@ -1,0 +1,25 @@
+/* Dev harness only: the launcher page around the panel. */
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; background: #161615; color: #ededeb; font: 14px/1.5 system-ui, sans-serif; }
+aside { flex: none; width: 280px; padding: 16px; overflow-y: auto; border-right: 1px solid #3d3d38; }
+main { flex: 1 1 auto; display: flex; justify-content: center; align-items: stretch; padding: 16px; min-width: 0; }
+iframe { height: 100%; max-width: 100%; border: 1px solid #3d3d38; background: #20201e; }
+h1 { margin: 0 0 8px; font-size: 16px; }
+p { margin: 0 0 12px; }
+.quiet { color: #b4b4af; }
+.small { font-size: 12px; }
+.note { padding: 8px 10px; background: #2a2a27; border-radius: 6px; }
+code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+nav { display: flex; flex-direction: column; gap: 2px; margin: 0 0 16px; }
+nav a { padding: 6px 8px; border-radius: 6px; color: #ededeb; text-decoration: none; }
+nav a:hover { background: #343430; }
+nav a[aria-current="true"] { background: #41413b; font-weight: 600; }
+fieldset { margin: 0 0 12px; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 6px; color: #b4b4af; }
+#widths { display: flex; gap: 6px; }
+button { padding: 6px 10px; border: 1px solid #72726a; border-radius: 6px; background: #343430; color: #ededeb; font: inherit; cursor: pointer; }
+button:hover { background: #41413b; }
+button[aria-pressed="true"] { background: #ededeb; color: #20201e; }
+.actions { display: flex; gap: 6px; margin-bottom: 12px; }
+:focus-visible { outline: 2px solid #d9d9d2; outline-offset: 2px; }

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="claude" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chat panel against the Hermes mock (dev harness)</title>
+  <!-- Like panel.html, but hermes-client.js is the real file and the dashboard is tools/hermes-mock behind serve.mjs --mock. -->
+  <link rel="stylesheet" href="remote-panel.css">
+  <link rel="stylesheet" href="chat/chat.css">
+  <link rel="stylesheet" href="chat-dev/real.css">
+  <script src="chat-dev/real-shim.js"></script>
+  <script type="module" src="panel-tabs.js"></script>
+  <script type="module" src="chat/chat.js"></script>
+</head>
+<body>
+<nav class="tabs" role="tablist" aria-label="Panel sections">
+  <button type="button" role="tab" id="tab-chat" aria-controls="view-chat" aria-selected="true">Chat</button>
+  <button type="button" role="tab" id="tab-browser" aria-controls="view-browser" aria-selected="false" tabindex="-1">Browser<span id="browser-badge" class="badge" hidden></span></button>
+</nav>
+<div id="view-chat" role="tabpanel" aria-labelledby="tab-chat"></div>
+<main id="view-browser" role="tabpanel" aria-labelledby="tab-browser" hidden>
+  <h1>Your browser</h1>
+  <p>The Browser view is built by another module. It is not part of this harness.</p>
+</main>
+</body>
+</html>
