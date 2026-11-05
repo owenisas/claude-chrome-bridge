@@ -102,6 +102,7 @@ Patch 4 is additive; patches 1–3 are the minimum needed for the local path.
 | 9 | `manifest.json` | add the dashboard origin (http/ws, or https/wss) to `connect-src` (`--hermes-dashboard`, `patch_dashboard_csp`) | the panel's Chat tab calls the guest's Hermes dashboard |
 | 10 | `service-worker-loader.js` | append `import './sw-notifier.js';` (`patch_notifier`) | toolbar badge and notification for waiting site requests; adds no manifest permission |
 | 11 | `manifest.json` | `version_name` from `--build-label` | lets the Windows updater compare builds |
+| 12 | `mcpPermissions` bundle | guest builds: before creating a session's tab group, reuse an open group with that name (status marks ignored, groups other sessions use excluded) and fold same-window copies into it (`patch_session_group_reuse`) | the session-to-group mapping lives in `chrome.storage.session`, cleared on browser restart and extension reload, so groups piled up |
 
 The guest panel (`tools/panel/`: `panel-tabs.js`, `remote-panel.*`, `approvals.js`, `sw-notifier.js`, `chat/`) is our own code, not Anthropic's. Operator runbook for all of it: [`docs/HERMES-BROWSERS.md`](docs/HERMES-BROWSERS.md).
 
