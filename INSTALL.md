@@ -1,5 +1,9 @@
 # Installing
 
+Last updated: 2026-11-05
+
+For Chrome/Edge on Mei's or Patrick's laptop with Hermes on EVO, use [the remote-browser runbook](docs/HERMES-BROWSERS.md). The local setup below remains the default. Builds now refuse to overwrite existing output directories unless you explicitly pass `--replace`; prefer a new `--out` when testing.
+
 Two ways to run this. Do **the sandboxed path first** — it proves the whole chain
 works without touching the browser you use every day. Then, if you want it in
 your own Chrome, that's step 5B.

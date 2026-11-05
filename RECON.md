@@ -1,6 +1,6 @@
 # Claude in Chrome — local reverse engineering + bridge
 
-**Last updated: 2026-10-28**
+**Last updated: 2026-11-05** (patch set and files extended for the remote Hermes builds; protocol and security model unchanged)
 
 The official *Claude in Chrome* extension (`fcoeoabgfenejglbffodgkkbkcdhcgfn`, v1.0.102)
 drives a real browser and is normally paired to Anthropic's relay
@@ -90,6 +90,20 @@ code and this project ships only the patch.
 | 4 | `assets/service-worker.ts-jNvObEJy.js` | call `$t()` (dial the bridge) on worker boot, retrying briefly | the extension only dials from `chrome.runtime.onStartup`, which never fires for a session-only CDP install |
 
 Patch 4 is additive; patches 1–3 are the minimum needed for the local path.
+
+**Further patches (also by `tools/apply-patches.py`, for the Hermes guest builds, added 2026-11-04 and 2026-11-05).** Each fails loudly if the bundle is not the one it was written for, and the result is `node --check`ed.
+
+| # | Where | Change | Why |
+|---|---|---|---|
+| 5 | worker bundle | clear the post-uninstall survey URL | the stock build opens a Google Form |
+| 6 | worker bundle | `INSTALL&&x()` → `INSTALL&&void 0` (`patch_install_signin`) | the stock first-install handler opens a claude.ai sign-in tab; there is no account here |
+| 7 | worker bundle, `local-panel.html` | point the two `sidePanel.setOptions` sites at our own page (local panel, or the paired-browser panel with `--hermes-profile`) | the stock panel is a claude.ai chat client behind a login wall |
+| 8 | worker bundle | dial a remote `wss://` bridge and send the browser pairing key from `chrome.storage.local` in the connect frame (`--bridge-ws`, `--bridge-http`) | per-guest TLS bridges on another machine |
+| 9 | `manifest.json` | add the dashboard origin (http/ws, or https/wss) to `connect-src` (`--hermes-dashboard`, `patch_dashboard_csp`) | the panel's Chat tab calls the guest's Hermes dashboard |
+| 10 | `service-worker-loader.js` | append `import './sw-notifier.js';` (`patch_notifier`) | toolbar badge and notification for waiting site requests; adds no manifest permission |
+| 11 | `manifest.json` | `version_name` from `--build-label` | lets the Windows updater compare builds |
+
+The guest panel (`tools/panel/`: `panel-tabs.js`, `remote-panel.*`, `approvals.js`, `sw-notifier.js`, `chat/`) is our own code, not Anthropic's. Operator runbook for all of it: [`docs/HERMES-BROWSERS.md`](docs/HERMES-BROWSERS.md).
 
 > **Watch out:** the first unpack of this CRX was corrupted while being beautified.
 > **`js-beautify` 2.0.3 mis-formats this bundle's template literals** — it turns
@@ -220,6 +234,12 @@ Against `example.com` on Chrome for Testing 136, profile `tmp/ccb-profile`:
 | `bridge/local-tools.mjs` | bridge-run `find` (configured model, keyword fallback) and `browser_batch` | yes |
 | `bridge/local-find.mjs` | keyword scorer `find` falls back to | yes |
 | `bridge/selftest.mjs` | multi-browser routing + adapter self-test with fake peers | yes |
+| `bridge/auth.mjs`, `bridge/client-auth.mjs` | controller/browser key roles, TLS server and client trust for remote bridges | yes |
+| `bridge/approval-selftest.mjs`, `bridge/remote-selftest.mjs`, `bridge/verify-deployment.mjs` | held approvals and timed grants; remote HTTPS/WSS suite; live per-guest check on the EVO | yes |
+| `bridge/dashboard-tls.mjs` (+ `-selftest`, `-testkit`, `-browser-check`) | per-guest HTTPS reverse proxy in front of a Hermes dashboard | yes |
+| `tools/panel/` | side panel: Chat and Browser tabs, approvals, service-worker notifier | yes |
+| `tools/hermes-mock/` | faithful mock of the Hermes dashboard (login, ws-ticket, JSON-RPC) for tests | yes |
+| `deploy/` | EVO installer, systemd units, profile renderer, agent skill, package builder, Windows setup | yes (no keys) |
 | `bench/`, `docs/BENCHMARK.md` | official-vs-local benchmark: fixture, arm-B suites, raw results, write-up | yes |
 | `tools/ctx.py` | minified-JS context extractor used during the RE | yes |
 | `binary/claude-chrome.crx` | store CRX v1.0.102 (CRX3), the pristine source | **no** — Anthropic's code |

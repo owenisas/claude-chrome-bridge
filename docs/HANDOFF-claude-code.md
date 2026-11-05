@@ -2,6 +2,8 @@
 
 **Created:** 2026-10-28
 **Last updated:** 2026-10-28 (Claude Code session: MCP adapter, multi-browser routing)
+
+> **Separate workstream (2026-11-05):** the remote builds for the Hermes guests (Mei, Patrick) are documented only in [`HERMES-BROWSERS.md`](HERMES-BROWSERS.md); nothing in this handoff changed because of them.
 **From:** OpenCode session (reverse-engineering + bridge build)
 **Workspace:** the root of this repository (all paths below are relative to it)
 **Next focus:** stop using the store *Claude in Chrome* extension, use the patched local-bridge build instead, and give Claude Code a way to drive it.

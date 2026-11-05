@@ -1,5 +1,9 @@
 # claude-chrome-bridge
 
+Last updated: 2026-11-05
+
+**Remote Hermes browsers:** profile-specific, authenticated Chrome/Edge builds can connect directly to EVO. See [Mei and Patrick's browser runbook](docs/HERMES-BROWSERS.md) for the security model, existing-tab sharing, generated packages, verification and rollout status. The two EVO bridges, per-guest HTTPS fronts for the Hermes dashboards, the approval upgrade (calls wait for the person; Allow for 1 hour, Always allow, Not now, toolbar notification) and the Chat tab's server side are deployed. Mei's laptop has the previous build and is waiting to run the in-place update; Patrick's laptop is not set up. Site access stays ask-first.
+
 Run the **Claude in Chrome** extension against a **relay on your own machine**, with a local allowlist instead of a Claude account.
 
 The extension is a capable browser-automation agent — ref-based page reads, real clicks and typing over CDP, tab grouping, console and network capture, screenshots. Normally it only works paired to Anthropic's relay (`wss://bridge.claudeusercontent.com`) through a signed-in Claude account. This project replaces that relay with a loopback server and answers the extension's permission prompts from a file on disk.
