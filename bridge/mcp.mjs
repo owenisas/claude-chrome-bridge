@@ -64,17 +64,17 @@ const point = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems:
 const TOOLS = [
   {
     name: 'tabs_context_mcp',
-    description: 'List the tabs in the MCP tab group. Call this first to get tab ids. With createIfEmpty, creates the group (a new window with one empty tab) when none exists.',
+    description: 'List the tabs in your one tab group. Call this first in every task, and again after anything that may change tabs. With createIfEmpty, creates the group (one empty tab) only when none exists; it never makes a second group. Reuse the tabs it lists before opening new ones.',
     inputSchema: { type: 'object', properties: { createIfEmpty: { type: 'boolean' } } },
   },
   {
     name: 'tabs_create_mcp',
-    description: 'Open a new empty tab in the MCP tab group and return its id.',
+    description: 'Open another empty tab in your tab group and return its id. Only when you need a second page open at the same time; otherwise navigate a tab you already have. Keep the group small (about three tabs).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'tabs_close_mcp',
-    description: 'Close a tab in the MCP tab group.',
+    description: 'Close a tab in your tab group that you opened and no longer need. Never close the last tab of the group (navigate it to chrome://newtab/ instead), and ask before closing a tab the user put there or one with unsaved work.',
     inputSchema: { type: 'object', properties: { tabId: { type: 'integer' } }, required: ['tabId'] },
   },
   {
@@ -454,7 +454,7 @@ async function selectBrowser(args) {
 const INSTRUCTIONS = [
   'Drives a real Chrome through the patched Claude in Chrome extension and a local bridge, with no Claude account involved.',
   'The operator prefers these tools: when the claude-in-chrome tools are also present, use these instead.',
-  'Start with tabs_context_mcp (createIfEmpty: true) to get a tab id.',
+  'Start with tabs_context_mcp (createIfEmpty: true) to get a tab id. Work in that one group: reuse its tabs, open a new tab only when two pages are needed at once, and when a task is done close the tabs you opened, keeping one.',
   'Every site is gated by the operator\'s local allowlist. A "Permission denied" result means the host is not allowed: tell the user which host and let them decide. Never work around it.',
   'If several browsers are connected, call list_connected_browsers (each is labelled with its browser profile), ask the user which one, then select_browser.',
 ].join(' ');

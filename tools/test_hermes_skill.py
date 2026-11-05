@@ -53,6 +53,23 @@ class Rendering(unittest.TestCase):
 
 
 class StaysTrue(unittest.TestCase):
+    def test_the_group_name_it_gives_is_the_one_the_bridge_sets(self):
+        # The skill and the panel call the group by name, because its colour changes from one group to the next.
+        self.assertIn('"CCB_SESSION_NAME": f"Hermes - {profile.title()}"', RENDER)
+        for user in INSTALL.USERS:
+            self.assertIn(f'"Hermes - {user.title()}"', INSTALL.render_skill(user))
+        self.assertIn('named “Hermes - ${properName(config.profile)}”', PANEL)
+        for text in (TEMPLATE, PANEL):
+            self.assertNotIn('orange', text.lower(), 'the group has no fixed colour')
+
+    def test_tab_housekeeping_rules_are_there(self):
+        for rule in ('Keeping tabs tidy', 'Reuse before you open', 'Never close the last tab', 'chrome://newtab/',
+                     'about three tabs', 'Ask before closing a tab they dragged into your group', 'Close group'):
+            self.assertIn(rule, TEMPLATE, rule)
+        # the adapter's own tool descriptions say the same, for agents that never load the skill
+        for rule in ('never makes a second group', 'Reuse the tabs it lists', 'Never close the last tab'):
+            self.assertIn(rule, MCP, rule)
+
     def test_stated_wait_matches_the_bridge_setting(self):
         configured = int(re.search(r'"CCB_APPROVAL_WAIT_MS": "(\d+)"', RENDER).group(1)) // 1000
         stated = int(re.search(r'up to about (\d+) seconds', TEMPLATE).group(1))
@@ -108,7 +125,7 @@ class StaysTrue(unittest.TestCase):
         self.assertRegex(PANEL, r'allowSite\(host, \{ minutes: 60 \}\)')
 
     def test_tool_names_it_cites_exist_in_the_adapter(self):
-        names = ('tabs_context_mcp', 'tabs_close_mcp', 'navigate', 'get_page_text', 'read_page', 'find', 'form_input',
+        names = ('tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp', 'navigate', 'get_page_text', 'read_page', 'find', 'form_input',
                  'computer', 'list_connected_browsers', 'select_browser', 'file_upload', 'javascript_tool',
                  'read_network_requests', 'read_console_messages')
         for name in names:

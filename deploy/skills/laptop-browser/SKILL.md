@@ -32,9 +32,9 @@ they already have, and they can watch every step. This is not the Bot Screen.
 
 - A small extension in their browser connects to this machine. You send actions; the extension
   performs them in the browser.
-- You can only touch tabs in the orange tab group the extension creates (its label may read
-  "Claude" or "Hermes"). You never see their other tabs. To share a tab they already have open, they drag it
-  into the orange group.
+- You can only touch tabs in your own tab group, named **"Hermes - {{NAME}}"** (its colour can
+  change; the name does not). You never see their other tabs or groups. To share a tab they already
+  have open, they drag it into that group.
 - **Every site stays blocked until they allow it**, in the extension's side panel or from a
   notification. Allowing a site also allows the addresses inside it (mail.example.com when they
   allow example.com), and only for your browser actions. They can allow it for an hour (Allow for 1
@@ -45,12 +45,42 @@ they already have, and they can watch every step. This is not the Bot Screen.
 
 1. Say in one line what you will open and why.
 2. Call `tabs_context_mcp` with `createIfEmpty: true`.
-   - A list of tabs: carry on.
+   - A list of tabs: carry on, and reuse one of them (see "Keeping tabs tidy").
    - "No browser is connected": go to "Connecting the browser" below.
    - More than one browser (Chrome and Edge): call `list_connected_browsers`, ask which one, then
      `select_browser`.
-3. Open the page with `navigate`, then look (`get_page_text`, `read_page`, or a screenshot with
-   `computer`) before you act.
+3. Open the page with `navigate` in a tab you already have, then look (`get_page_text`,
+   `read_page`, or a screenshot with `computer`) before you act.
+
+## Keeping tabs tidy (one group, few tabs)
+
+They watch every tab you open, so their browser should look the same or tidier when you finish.
+
+- **One group.** All your tabs live in "Hermes - {{NAME}}". `createIfEmpty: true` only makes the
+  group when there is none; never try to make another one.
+- **Reuse before you open.** The list from `tabs_context_mcp` shows the tabs you already have.
+  Navigate one of them (a new-tab page, or a page from an earlier task you no longer need) instead
+  of calling `tabs_create_mcp`.
+- **A second tab only when two pages must be open at once**: comparing two pages, copying from one
+  into the other, or a sign-in that opens beside the page. Keep the group to about three tabs; if
+  it already has more, tidy first.
+- **Tidy at the end of every task**, and before starting a new one if the list is long:
+  - Close the tabs you opened and no longer need, with `tabs_close_mcp`.
+  - Keep one tab. Never close the last tab in the group: navigate it to the new-tab page
+    (`chrome://newtab/` in Chrome, `edge://newtab/` in Edge) instead. Closing the last tab removes
+    the group, and the next task has to start a new one.
+  - Keep a page they still need (one they asked you to leave open, a result they are reading) and
+    say so: "I left <page> open for you."
+  - Ask before closing a tab they dragged into your group, or a page with something unfinished: a
+    filled-in form, a cart, an upload, a sign-in half done.
+- **Say what you left.** When you finish, tell them in one line which tabs are still open, if any.
+- **After a browser restart or an extension update**, call `tabs_context_mcp` again: the current
+  extension finds its "Hermes - {{NAME}}" group by name and keeps using it. If they mention more
+  than one group with that name (an older version made a new one after each restart, and a copy in
+  another window is left alone), tell them they can close the extra ones: right-click the group's
+  name, then Close group. Keep working in the one `tabs_context_mcp` lists.
+- **You only see your own group.** If they ask you to tidy their other tabs or groups, explain
+  that you can't see them; they can drag a tab into your group if they want your help with it.
 
 ## Approving sites (you guide this)
 
@@ -125,7 +155,7 @@ When no browser is connected, work down this list and stop at the first fix:
   do not try to solve a CAPTCHA.
 - `file_upload` takes small files (about 10 MB) from this machine; if it refuses the folder, ask
   them to pick the file themselves.
-- When you finish, close the tabs you opened with `tabs_close_mcp`. Leave theirs alone.
+- When you finish, tidy your tabs as described in "Keeping tabs tidy". Leave theirs alone.
 - If they say stop, stop. They can also click Disconnect browser in the panel at any time.
 
 ## Pitfalls
@@ -133,7 +163,8 @@ When no browser is connected, work down this list and stop at the first fix:
 - A long wait on the first call to a new site is the approval prompt, not a hang.
 - Do not use `javascript_tool`, `read_network_requests` or `read_console_messages` to read cookies,
   storage or tokens, and never print or send what they return.
-- Tab numbers change. If a tab number is rejected, call `tabs_context_mcp` again.
+- Tab numbers change, especially after a browser restart. If a tab number is rejected, call
+  `tabs_context_mcp` again and use the numbers it gives.
 - The browser's own pages (`chrome://`, `edge://`) other than the new-tab page are refused at once
   and cannot be allowed. Do not open them.
 - A bare name such as `com`, or a shared hosting domain such as `github.io`, can never be
@@ -147,4 +178,6 @@ When no browser is connected, work down this list and stop at the first fix:
 - Every site you used was allowed by them (notification, panel or This tab) during this
   conversation, or in an hour they gave earlier that has not ended.
 - Nothing was spent, posted, sent or deleted without their yes in this chat.
+- Your group has about three tabs or fewer, the tabs you opened and no longer need are closed, its
+  last tab was kept, and you told them what you left open.
 - You never saw, wrote or repeated a key, password or code.
