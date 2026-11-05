@@ -1,0 +1,25 @@
+[Unit]
+Description=Hermes browser bridge for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=%i
+Group=%i
+WorkingDirectory=/opt/claude-chrome-bridge
+Environment=PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=/etc/claude-chrome-bridge/%i.env
+ExecStart=/opt/node/bin/node /opt/claude-chrome-bridge/bridge/server.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/%i/.local/state/claude-chrome-bridge
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

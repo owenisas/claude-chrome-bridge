@@ -15,3 +15,7 @@ tmp/
 
 # Forked-identity keypair (never commit a signing key).
 .fork-key.pem
+
+# Python bytecode
+__pycache__/
+*.pyc
