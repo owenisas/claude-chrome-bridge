@@ -1,0 +1,49 @@
+[Unit]
+Description=HTTPS front for the Hermes dashboard of %i
+After=network-online.target hermes-serve-%i.service
+Wants=network-online.target
+# Deliberately no Requires= on the dashboard: while it is down the front answers a plain 502 and recovers by itself.
+
+[Service]
+Type=simple
+User=%i
+Group=%i
+WorkingDirectory=/opt/claude-chrome-bridge
+Environment=PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin
+# Root-owned, in the root-only /etc/claude-chrome-bridge. systemd reads it as root, so it must never live in a guest-writable place.
+EnvironmentFile=/etc/claude-chrome-bridge/%i.dashboard-tls.env
+ExecStart=/opt/node/bin/node /opt/claude-chrome-bridge/bridge/dashboard-tls.mjs
+Restart=on-failure
+RestartSec=5
+# Exit 78 is a wrong setting (missing certificate, upstream not loopback...): restarting cannot fix it, so the unit stays
+# failed and `systemctl status` says why.
+RestartPreventExitStatus=78
+UMask=0077
+NoNewPrivileges=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+# No path into the guest's home at all. The certificate and key are root-owned copies in /etc/claude-chrome-bridge-tls/%i
+# (root:%i, directory 0750, files 0640), made by deploy/evo-install.py, so what a root-set-up unit reads is not something the
+# guest can swap for a symlink. The key stays readable by that guest only.
+ProtectHome=true
+ProtectProc=invisible
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+MemoryMax=512M
+TasksMax=64
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target
