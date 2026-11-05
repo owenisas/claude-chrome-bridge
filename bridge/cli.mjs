@@ -11,6 +11,7 @@
  * Run `node cli.mjs help` for the full command list.
  */
 import fs from 'node:fs';
+import { authHeaders } from './client-auth.mjs';
 import { resolveDevice, withProfiles } from './profiles.mjs';
 
 const API = process.env.CCB_API || 'http://127.0.0.1:8766';
@@ -74,7 +75,7 @@ function parseArgs(argv) {
 async function api(path, opts = {}) {
   const res = await fetch(API + path, {
     ...opts,
-    headers: { 'content-type': 'application/json', ...(opts.headers || {}) },
+    headers: { 'content-type': 'application/json', ...(opts.headers || {}), ...authHeaders() },
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);

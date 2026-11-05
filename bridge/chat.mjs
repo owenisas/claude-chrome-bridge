@@ -92,9 +92,10 @@ export function chat(mcpPath, stateDir, { message, session_id: sessionId, model,
   // project's settings. CCB_DEVICE is what the MCP adapter reads to preselect a
   // browser, so choosing one here needs no cooperation from the model.
   const env = {};
-  for (const k of ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG']) {
+  for (const k of ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'CCB_TOKEN_FILE', 'CCB_TOKEN', 'NODE_EXTRA_CA_CERTS']) {
     if (process.env[k]) env[k] = process.env[k];
   }
+  env.CCB_API = process.env.CCB_API || `${process.env.CCB_TLS_CERT ? 'https' : 'http'}://127.0.0.1:${process.env.CCB_HTTP_PORT || 8766}`;
   if (device) env.CCB_DEVICE = String(device);
 
   const started = Date.now();

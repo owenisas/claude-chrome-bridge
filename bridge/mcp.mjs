@@ -14,6 +14,8 @@
  *
  * Env:
  *   CCB_API           bridge URL (default http://127.0.0.1:8766)
+ *   CCB_TOKEN_FILE    owner-only controller key file (remote bridges)
+ *   CCB_SESSION_ID    stable group id (optional; otherwise one per adapter process)
  *   CCB_DEVICE        preselect a browser by device_id or profile name
  *   CCB_SESSION_NAME  title of this session's tab group
  *   CCB_UPLOAD_ROOTS  extra directories file_upload may read, ':'-separated
@@ -26,6 +28,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveDevice, withProfiles } from './profiles.mjs';
 
+import { authHeaders } from './client-auth.mjs';
 const API = process.env.CCB_API || 'http://127.0.0.1:8766';
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'cli.mjs');
 const SERVER_INFO = { name: 'claude-chrome-bridge', version: '1.0.0' };
@@ -40,12 +43,18 @@ const UPLOAD_ROOTS = [process.cwd(), ...(process.env.CCB_UPLOAD_ROOTS || '').spl
   .map((p) => { try { return fs.realpathSync(p); } catch { return null; } })
   .filter(Boolean);
 
+// A bridge behind a controller key serves a person who approves sites by clicking
+// Allow in the extension panel; they have no CLI to run. CCB_APPROVAL_UI=panel
+// forces it, anything else keeps the operator wording.
+const PANEL_APPROVAL = process.env.CCB_APPROVAL_UI === 'panel'
+  || Boolean(process.env.CCB_TOKEN_FILE || process.env.CCB_TOKEN);
+
 let device = process.env.CCB_DEVICE || undefined;   // set by select_browser
 
 // One tab group per MCP session, like the stock integration: the extension adds
 // an inactive tab to the browser's last-focused window instead of opening a
 // focused window, so the agent works in the background.
-const SESSION_SCOPE = { sessionId: crypto.randomUUID(), displayName: process.env.CCB_SESSION_NAME || 'Claude (local bridge)' };
+const SESSION_SCOPE = { sessionId: process.env.CCB_SESSION_ID || crypto.randomUUID(), displayName: process.env.CCB_SESSION_NAME || 'Claude (local bridge)' };
 
 // ---------------------------------------------------------------- tool registry
 const tabId = { type: 'number', description: 'Tab id from tabs_context_mcp.' };
@@ -264,9 +273,10 @@ const EXTENSION_TOOLS = new Set(TOOLS.map((t) => t.name).filter((n) => !['list_c
 
 // ---------------------------------------------------------------- bridge client
 async function api(p, opts = {}) {
+  const headers = { 'content-type': 'application/json', ...authHeaders() };
   let res;
   try {
-    res = await fetch(API + p, { ...opts, headers: { 'content-type': 'application/json' } });
+    res = await fetch(API + p, { ...opts, headers });
   } catch {
     throw new Error(`The bridge is not reachable at ${API}. Ask the operator to start it: node bridge/server.mjs`);
   }
@@ -346,10 +356,12 @@ async function failure(body) {
   if (code === 'permission_denied_user' || /permission denied/i.test(msg)) {
     const hosts = await deniedHosts(body.result?.tool_use_id);
     const which = hosts.length ? hosts.join(', ') : 'the page\'s host';
-    content.push(text(
-      `Blocked by the bridge's local allowlist (${which}). Granting a host is the operator's decision: ` +
-      `tell the user which host and let them run \`node ${CLI} allow <host>\`. Do not try to reach the page another way.`,
-    ));
+    content.push(text(PANEL_APPROVAL
+      ? `${which} is not approved yet. The user approves sites in the browser extension panel (the extension's toolbar icon, ` +
+        `"Hermes browser"), in the Chat tab's request card, or in the notification: they choose Allow for 1 hour, Always allow or Not now. ` +
+        'Tell the user which site needs approval, ask them to answer, then retry the same call once. Do not try to reach the page another way.'
+      : `Blocked by the bridge's local allowlist (${which}). Granting a host is the operator's decision: ` +
+        `tell the user which host and let them run \`node ${CLI} allow <host>\`. Do not try to reach the page another way.`));
   } else if (/extension not connected/i.test(msg)) {
     content.push(text('No browser is connected to the bridge. The operator can start one with `node bridge/launch.mjs`, or load extension-patched/ unpacked in Chrome.'));
   } else if (/browsers connected/i.test(msg)) {
