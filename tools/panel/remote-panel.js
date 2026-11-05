@@ -328,6 +328,8 @@ $('disconnect').addEventListener('click', async () => {
 async function start() {
   const config = await getConfig();
   text('title', `${properName(config.profile)}'s browser`);
+  // the bridge names the agent's group "Hermes - <Name>" (CCB_SESSION_NAME); its colour can change, the name does not
+  text('group-note', `Your agent can only use tabs in its own tab group, named “Hermes - ${properName(config.profile)}”.`);
   const saved = await chrome.storage.local.get(KEY_NAME);
   const paired = Boolean(saved[KEY_NAME]);
   $('pair-form').hidden = paired;

@@ -58,6 +58,26 @@ class RemotePatches(unittest.TestCase):
             PATCH.patch_dial_url(worker, "wss://gateway.local", True)
         self.assertEqual(worker.read_text(), "const changedBundle = true;")
 
+    @unittest.skipUnless((ROOT / "extension-clean" / "manifest.json").is_file(), "needs the stock extension copy")
+    def test_session_group_reuse_is_for_guest_builds_only(self):
+        local = self.root / "local-build"
+        guest = self.root / "guest-build"
+        for out, extra in ((local, []), (guest, ["--hermes-profile", "mei", "--bridge-ws", "wss://evo.local:8865", "--bridge-http", "https://evo.local:8866"])):
+            result = subprocess.run(["python3", "-I", str(HERE / "apply-patches.py"), "--src", str(ROOT / "extension-clean"), "--out", str(out), *extra],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("ccbKeep", (local / PATCH.PATCHES[2][0]).read_text(), "local sessions share one name, so no reuse by name")
+        self.assertIn("ccbKeep", (guest / PATCH.PATCHES[2][0]).read_text())
+
+    def test_session_group_reuse_refuses_a_changed_bundle_and_touches_nothing(self):
+        out = self.root / "ext"
+        (out / "assets").mkdir(parents=True)
+        bundle = out / PATCH.PATCHES[2][0]
+        bundle.write_text("class X{async getOrCreateSessionTabContext(t,r){return 1}}")
+        with self.assertRaises(SystemExit):
+            PATCH.patch_session_group_reuse(out)
+        self.assertEqual(bundle.read_text(), "class X{async getOrCreateSessionTabContext(t,r){return 1}}")
+
     def test_source_output_overlap_preserved(self):
         source = self.root / "extension"
         source.mkdir()

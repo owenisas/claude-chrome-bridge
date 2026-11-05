@@ -18,8 +18,9 @@ Guest builds (--hermes-profile and friends) add, also without redistributing any
 Anthropic code: a remote wss:// bridge with a browser pairing key, the paired-browser
 side panel (Browser and Chat tabs, tools/panel/), a CSP entry for the guest's Hermes
 dashboard (--hermes-dashboard), a toolbar badge and notification for waiting site
-requests (patch_notifier), no first-install claude.ai sign-in tab, and a manifest
-version_name (--build-label). See docs/HERMES-BROWSERS.md.
+requests (patch_notifier), no first-install claude.ai sign-in tab, reuse of the
+session's existing tab group after a restart (patch_session_group_reuse), and a
+manifest version_name (--build-label). See docs/HERMES-BROWSERS.md.
 
 Everything else in the bundle is left exactly as shipped.
 
@@ -160,6 +161,54 @@ def patch_uninstall_url(out: Path) -> None:
     s = s[:m.start()] + 'setUninstallURL("")' + s[m.end():]
     sw.write_text(s)
     print("  uninstall survey cleared")
+
+
+SESSION_GROUP_REUSE = (
+    # Inserted at the start of the "no usable group" path of getOrCreateSessionTabContext, guest
+    # builds only. Which group belongs to a session is kept in chrome.storage.session
+    # ("mcpSessionTabGroups"), which the browser clears on every browser restart and extension
+    # reload (pairing, Disconnect, an update). The old group stays open with its tabs, so the stock
+    # code then made a second group, and a third after the next restart. Instead, look for an open
+    # group with this session's name and use it. The stock code puts a status mark in front of a
+    # group's title while it works (/^(⌛|🔔|✅)/, no space), so that mark is ignored when names
+    # are compared and the plain name is put back on the group that is kept. A group another
+    # session already uses is never taken. Among several, prefer the last-focused window, then most
+    # real pages (not empty new-tab pages), then most tabs, then the one with the oldest tab.
+    # Copies in that same window are folded in: all their tabs are moved into the kept group and
+    # none is closed, because after a browser restart Chrome brings an agent tab back as a new-tab
+    # page with the real page one step back in its history, so a tab that looks blank may not be.
+    # Groups in other windows are left alone. Any error falls back to the stock behaviour.
+    r'if(r.displayName)try{const ccbBlank=u=>!u||/^(chrome|edge):\/\/newtab\/?$|^about:blank$/.test(u),'
+    r'ccbName=g=>(g.title||"").replace(/^(\u231B|\uD83D\uDD14|\u2705)/,"").trim(),'
+    r'ccbUsed=Object.values((await chrome.storage.session.get("mcpSessionTabGroups")).mcpSessionTabGroups||{}),'
+    r'ccbAll=(await chrome.tabGroups.query({})).filter(g=>ccbName(g)===r.displayName&&!ccbUsed.includes(g.id));'
+    r'if(ccbAll.length){let ccbWin;try{ccbWin=(await chrome.windows.getLastFocused({windowTypes:["normal"]})).id}catch{}'
+    r'const ccbFound=[];for(const g of ccbAll){const m=(await chrome.tabs.query({groupId:g.id})).filter(x=>void 0!==x.id);m.length&&ccbFound.push({g,m})}'
+    r'const ccbPages=m=>m.filter(x=>!ccbBlank(x.url)).length,ccbOldest=m=>Math.min(...m.map(x=>x.id));'
+    r'ccbFound.sort((a,b)=>(b.g.windowId===ccbWin)-(a.g.windowId===ccbWin)||ccbPages(b.m)-ccbPages(a.m)||b.m.length-a.m.length||ccbOldest(a.m)-ccbOldest(b.m));'
+    r'if(ccbFound.length){const ccbKeep=ccbFound[0].g;'
+    r'for(const{g,m}of ccbFound.slice(1)){if(g.windowId!==ccbKeep.windowId)continue;'
+    r'try{await chrome.tabs.group({groupId:ccbKeep.id,tabIds:m.map(x=>x.id)})}catch{}}'
+    r'try{await chrome.tabGroups.update(ccbKeep.id,{title:r.displayName})}catch{}'
+    r'const ccbTabs=(await chrome.tabs.query({groupId:ccbKeep.id})).filter(x=>void 0!==x.id).map(x=>({id:x.id,title:x.title||"",url:x.url||""}));'
+    r'if(ccbTabs.length)return{currentTabId:ccbTabs[0].id,availableTabs:ccbTabs,tabCount:ccbTabs.length,tabGroupId:ccbKeep.id}}}}catch{}'
+)
+
+
+def patch_session_group_reuse(out: Path) -> None:
+    """Find the session's existing tab group by name instead of opening another one."""
+    path = out / PATCHES[2][0]
+    s = path.read_text()
+    if "ccbKeep" in s:
+        print("  session group reuse already present; skipping")
+        return
+    anchor = "if(!r.createIfEmpty)return;"
+    head = one(r"async getOrCreateSessionTabContext\(t,r\)\{", s, "session group lookup")
+    at = s.find(anchor, head.end())
+    if at == -1 or at - head.end() > 600 or s.count(anchor) != 1:
+        sys.exit("session group lookup: the create-if-empty check moved — bundle changed shape")
+    path.write_text(s[:at] + SESSION_GROUP_REUSE + s[at:])
+    print("  session tab group: reuse an open group with the same name before creating one")
 
 
 def patch_install_signin(out: Path) -> None:
@@ -528,6 +577,9 @@ def main() -> None:
         patch_dashboard_csp(manifest, dashboard)
     if args.hermes_profile:
         patch_remote_panel(out, args.bridge_http, args.hermes_profile, dashboard)
+        # guests only: a local bridge gives every session a random id but the same name, so reuse by
+        # name would hand one local session another's group
+        patch_session_group_reuse(out)
         patch_notifier(out, args.bridge_http)
 
     if args.build_label:
