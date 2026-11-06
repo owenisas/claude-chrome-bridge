@@ -211,6 +211,25 @@ def patch_session_group_reuse(out: Path) -> None:
     print("  session tab group: reuse an open group with the same name before creating one")
 
 
+DETACH_OLD = "chrome.debugger.detach({tabId:e},()=>{t()})"
+DETACH_NEW = "chrome.debugger.detach({tabId:e},()=>{chrome.runtime.lastError;t()})"
+
+
+def patch_detach_last_error(out: Path) -> None:
+    """Read chrome.runtime.lastError in detachDebugger's callback. Detaching from a tab that
+    is already detached or closed sets it, and an unread one is logged on chrome://extensions
+    as "Unchecked runtime.lastError: Debugger is not attached to the tab with id". Cosmetic:
+    the promise resolved either way, so behaviour does not change."""
+    path = out / PATCHES[2][0]
+    s = path.read_text()
+    if DETACH_NEW in s:
+        print("  detach lastError already read; skipping")
+        return
+    m = one(re.escape(DETACH_OLD), s, "detachDebugger callback")
+    path.write_text(s[:m.start()] + DETACH_NEW + s[m.end():])
+    print("  detachDebugger: read lastError so a closed or detached tab stops logging errors")
+
+
 def patch_install_signin(out: Path) -> None:
     """Do not open Anthropic's OAuth sign-in tab on first install.
 
@@ -565,6 +584,7 @@ def main() -> None:
     patch_csp(manifest, args.bridge_ws, args.bridge_http)
     patch_local_bridge(out / PATCHES[1][0])
     patch_url_safety(out / PATCHES[2][0])
+    patch_detach_last_error(out)
     patch_boot_hook(out / PATCHES[3][0])
     patch_uninstall_url(out)
     patch_install_signin(out)

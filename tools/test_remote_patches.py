@@ -78,6 +78,22 @@ class RemotePatches(unittest.TestCase):
             PATCH.patch_session_group_reuse(out)
         self.assertEqual(bundle.read_text(), "class X{async getOrCreateSessionTabContext(t,r){return 1}}")
 
+    def test_detach_reads_last_error_once_and_refuses_a_changed_bundle(self):
+        out = self.root / "ext"
+        (out / "assets").mkdir(parents=True)
+        bundle = out / PATCH.PATCHES[2][0]
+        bundle.write_text("class X{async detachDebugger(e){return new Promise(t=>{chrome.debugger.detach({tabId:e},()=>{t()})})}}")
+        PATCH.patch_detach_last_error(out)
+        patched = bundle.read_text()
+        self.assertIn("()=>{chrome.runtime.lastError;t()}", patched)
+        PATCH.patch_detach_last_error(out)
+        self.assertEqual(bundle.read_text(), patched, "second run must change nothing")
+        PATCH.check_js(bundle)
+        bundle.write_text("const changedBundle = true;")
+        with self.assertRaises(SystemExit):
+            PATCH.patch_detach_last_error(out)
+        self.assertEqual(bundle.read_text(), "const changedBundle = true;")
+
     def test_source_output_overlap_preserved(self):
         source = self.root / "extension"
         source.mkdir()
