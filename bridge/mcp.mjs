@@ -54,7 +54,12 @@ let device = process.env.CCB_DEVICE || undefined;   // set by select_browser
 // One tab group per MCP session, like the stock integration: the extension adds
 // an inactive tab to the browser's last-focused window instead of opening a
 // focused window, so the agent works in the background.
-const SESSION_SCOPE = { sessionId: process.env.CCB_SESSION_ID || crypto.randomUUID(), displayName: process.env.CCB_SESSION_NAME || 'Claude (local bridge)' };
+// The group title names the project and carries four characters of the session id, so groups of
+// different sessions can be told apart (they all used to be "Claude (local bridge)"). The extension's
+// janitor recognises the "CC " prefix as the bridge's own.
+const SESSION_ID = process.env.CCB_SESSION_ID || crypto.randomUUID();
+const projectLabel = path.basename(process.cwd()).replace(/[^\w.-]+/g, '-').slice(0, 24) || 'session';
+const SESSION_SCOPE = { sessionId: SESSION_ID, displayName: process.env.CCB_SESSION_NAME || `CC ${projectLabel} ${SESSION_ID.replace(/-/g, '').slice(0, 4)}` };
 
 // ---------------------------------------------------------------- tool registry
 const tabId = { type: 'number', description: 'Tab id from tabs_context_mcp.' };
@@ -258,6 +263,22 @@ const TOOLS = [
     },
   },
   {
+    name: 'tab_groups',
+    description: 'List and clean up the tab groups the bridge has made in the browser (the extension\'s janitor). action "list" shows each group with how long it has been idle and what a sweep would do; "sweep" shows what would be closed, and closes it only with apply: true; "close" closes one group by groupId; "config" shows or changes the limits (set: {finishedTtlMs, idleTtlMs, intervalMin, enabled}); "log" shows what was closed. Only the bridge\'s own groups are ever touched, never a group that is working, waiting for the person, pinned, audible or in view. allBrowsers: true runs it on every connected browser.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['list', 'sweep', 'close', 'config', 'log'], description: 'Default list.' },
+        apply: { type: 'boolean', description: 'sweep only: actually close what the sweep selects. Default false (dry run).' },
+        groupId: { type: 'number', description: 'close only: the group id from list.' },
+        all: { type: 'boolean', description: 'list only: also show groups that are not the bridge\'s (read only).' },
+        set: { type: 'object', description: 'config only: new limits.' },
+        limit: { type: 'number', description: 'log only: how many entries.' },
+        allBrowsers: { type: 'boolean', description: 'Run on every connected browser instead of the selected one.' },
+      },
+    },
+  },
+  {
     name: 'list_connected_browsers',
     description: 'List the browsers connected to the bridge, with deviceId and which one this session uses. When more than one is connected, ask the user which to use, then call select_browser.',
     inputSchema: { type: 'object', properties: {} },
@@ -339,11 +360,31 @@ async function runTool(name, args = {}) {
   if (name === 'list_connected_browsers') return listBrowsers();
   if (name === 'select_browser') return selectBrowser(args);
   if (!EXTENSION_TOOLS.has(name)) return fail(`Unknown tool: ${name}`);
+  if (name === 'tab_groups') return tabGroups(args);
   if (name === 'file_upload') args = withFiles(args);
 
   const body = await callExtension(name, args, SLOW_TOOLS.has(name) ? 300000 : undefined);
   if (body.ok) return { content: toMcp(blocksOf(body.result)) };
   return failure(body);
+}
+
+// tab_groups is answered by the extension (ccb_tab_groups); allBrowsers asks every connected one.
+async function tabGroups({ allBrowsers, ...args }) {
+  if (!allBrowsers) {
+    const body = await callExtension('ccb_tab_groups', args);
+    return body.ok ? { content: toMcp(blocksOf(body.result)) } : failure(body);
+  }
+  const st = await api('/status');
+  const list = withProfiles(st.extensions ?? (st.extension?.connected ? [st.extension] : []));
+  if (!list.length) return fail('No browser is connected to the bridge.');
+  const parts = await Promise.all(list.map(async (e) => {
+    const label = e.label || e.device_id;
+    try {
+      const body = await api('/tool', { method: 'POST', body: JSON.stringify({ tool: 'ccb_tab_groups', args, device_id: e.device_id, session_scope: SESSION_SCOPE }) });
+      return `## ${label}\n${textOf(blocksOf(body.result)) || body.error || 'no answer'}`;
+    } catch (err) { return `## ${label}\nerror: ${err.message}`; }
+  }));
+  return ok(parts.join('\n\n'));
 }
 
 async function failure(body) {
@@ -454,7 +495,7 @@ async function selectBrowser(args) {
 const INSTRUCTIONS = [
   'Drives a real Chrome through the patched Claude in Chrome extension and a local bridge, with no Claude account involved.',
   'The operator prefers these tools: when the claude-in-chrome tools are also present, use these instead.',
-  'Start with tabs_context_mcp (createIfEmpty: true) to get a tab id. Work in that one group: reuse its tabs, open a new tab only when two pages are needed at once, and when a task is done close the tabs you opened, keeping one.',
+  'Start with tabs_context_mcp (createIfEmpty: true) to get a tab id. Work in that one group: reuse its tabs, open a new tab only when two pages are needed at once, and when a task is done close the tabs you opened (tabs_close_mcp). Groups left behind are closed automatically after 30 minutes if done and 3 hours if not; tab_groups lists and cleans them by hand.',
   'Every site is gated by the operator\'s local allowlist. A "Permission denied" result means the host is not allowed: tell the user which host and let them decide. Never work around it.',
   'If several browsers are connected, call list_connected_browsers (each is labelled with its browser profile), ask the user which one, then select_browser.',
 ].join(' ');

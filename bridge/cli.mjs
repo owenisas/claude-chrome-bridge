@@ -41,6 +41,10 @@ function usage() {
   screenshot [--tab N] [--file path] [--scale 0.1-1]
   resize --width W --height H [--tab N]
   batch <file.json>               browser_batch: [{"name":"click","input":{...}},...]
+  tabgroups [list|sweep|close|config|log]   the bridge's tab groups and the janitor that cleans them
+                                  sweep is a dry run unless --apply; close needs --group N; --all also lists
+                                  groups that are not the bridge's; --all-browsers runs on every browser;
+                                  config --set '{"idleTtlMs":7200000}'
   raw <tool> <json-args>          escape hatch
 
   --device <id>                   target one browser when several are connected:
@@ -350,6 +354,27 @@ try {
       // run by the bridge, one action at a time, each checked against the allowlist
       const r = await tool('browser_batch', { actions }, 300000);
       printResult(r, flags);
+      break;
+    }
+
+    case 'tabgroups': {
+      const action = positional[1] || 'list';
+      const args = { action };
+      if (flags.apply === true) args.apply = true;
+      if (flags.group !== undefined) args.groupId = num(flags.group);
+      if (flags.all === true) args.all = true;
+      if (flags.limit !== undefined) args.limit = num(flags.limit);
+      if (flags.set) args.set = JSON.parse(flags.set);
+      if (flags['all-browsers'] === true) {
+        const exts = (await api('/status')).extensions ?? [];
+        for (const e of exts) {
+          console.log(`## ${e.label || e.device_id}`);
+          flags.device = e.device_id;
+          try { printResult(await tool('ccb_tab_groups', args), flags); } catch (err) { console.log(`error: ${err.message}`); }
+        }
+      } else {
+        printResult(await tool('ccb_tab_groups', args), flags);
+      }
       break;
     }
 

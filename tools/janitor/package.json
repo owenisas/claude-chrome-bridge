@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Marks the janitor module as an ES module so node can import it for tests. Not copied into the extension."
+}
