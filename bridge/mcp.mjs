@@ -34,7 +34,7 @@ const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), 'cli.mjs');
 const SERVER_INFO = { name: 'claude-chrome-bridge', version: '1.0.0' };
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const UPLOAD_LIMIT = 10 << 20;   // the extension's own cap
-const SLOW_TOOLS = new Set(['browser_batch', 'gif_creator']);
+const SLOW_TOOLS = new Set(['browser_batch', 'gif_creator', 'wait_for']);
 
 // file_upload reads only below these: the directory Claude Code started us in
 // (the project) plus whatever the operator adds. The stock client applies its
@@ -165,7 +165,7 @@ const TOOLS = [
   },
   {
     name: 'javascript_tool',
-    description: 'Run JavaScript in the page and return the value of the last expression.',
+    description: 'Run JavaScript in the page and return the value of the last expression. Top-level `await` and a top-level `return` work, and the result is awaited (up to 40 s), so async work needs one call: no need to park results in a window variable. The bridge adds the `await` when the whole snippet is one `(async () => {...})()`.',
     inputSchema: {
       type: 'object',
       properties: { action: { type: 'string', description: 'Always "javascript_exec".' }, text: { type: 'string' }, tabId },
@@ -201,7 +201,7 @@ const TOOLS = [
   },
   {
     name: 'browser_batch',
-    description: 'Run several tool calls in one round trip, in order, stopping at the first error. Each item is {name, input} with input shaped exactly as for the standalone tool. The bridge runs them, each checked against the allowlist.',
+    description: 'Run several tool calls in one round trip, in order, stopping at the first error. Each item is {name, input} with input shaped exactly as for the standalone tool. The bridge runs them, each checked against the allowlist. Between steps, use wait_for (it returns as soon as the page is ready) rather than a fixed computer wait.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -216,6 +216,26 @@ const TOOLS = [
         },
       },
       required: ['actions'],
+    },
+  },
+  {
+    name: 'wait_for',
+    description: 'Wait until the page is ready, then return at once: use instead of computer wait. All given conditions must hold. Fails on timeout (stopping a browser_batch) unless optional is true.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tabId,
+        selector: { type: 'string', description: 'CSS selector; open shadow roots are searched too.' },
+        visible: { type: 'boolean', description: 'With selector: the element must also be laid out (not display:none).' },
+        text: { type: 'string', description: 'Substring of the page text.' },
+        url: { type: 'string', description: 'Substring of location.href.' },
+        js: { type: 'string', description: 'JavaScript expression; met when truthy. Promises are awaited.' },
+        gone: { type: 'boolean', description: 'Wait for the selector or text to disappear instead.' },
+        timeout: { type: 'number', description: 'Seconds, default 15, max 120.' },
+        interval: { type: 'number', description: 'Poll interval in ms, default 300.' },
+        optional: { type: 'boolean', description: 'On timeout, report and continue instead of failing.' },
+      },
+      required: ['tabId'],
     },
   },
   {
@@ -496,6 +516,7 @@ const INSTRUCTIONS = [
   'Drives a real Chrome through the patched Claude in Chrome extension and a local bridge, with no Claude account involved.',
   'The operator prefers these tools: when the claude-in-chrome tools are also present, use these instead.',
   'Start with tabs_context_mcp (createIfEmpty: true) to get a tab id. Work in that one group: reuse its tabs, open a new tab only when two pages are needed at once, and when a task is done close the tabs you opened (tabs_close_mcp). Groups left behind are closed automatically after 30 minutes if done and 3 hours if not; tab_groups lists and cleans them by hand.',
+  'Cut round trips: put dependent steps in one browser_batch, wait with wait_for (selector, text, url or js) instead of a fixed computer wait, and read pages with get_page_text or javascript_tool rather than screenshots when text is enough.',
   'Every site is gated by the operator\'s local allowlist. A "Permission denied" result means the host is not allowed: tell the user which host and let them decide. Never work around it.',
   'If several browsers are connected, call list_connected_browsers (each is labelled with its browser profile), ask the user which one, then select_browser.',
 ].join(' ');

@@ -28,7 +28,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { loadFindConfig, runBatch, runFind } from './local-tools.mjs';
+import { awaitBareAsyncIife, loadFindConfig, runBatch, runFind, runWaitFor } from './local-tools.mjs';
 import { chat } from './chat.mjs';
 import { profileFor, profileLabel, profileMatches } from './profiles.mjs';
 import { fileURLToPath, domainToASCII } from 'node:url';
@@ -461,10 +461,13 @@ function runTool(tool, args = {}, timeoutMs = TOOL_TIMEOUT_MS, device, sessionSc
 
 // find and browser_batch can't work inside the extension in local mode (no
 // inference client; an empty grant store), so the bridge runs them itself on
-// top of the other tools. Everything else goes straight to the extension.
+// top of the other tools. wait_for is the bridge's own: it polls the page with
+// javascript_tool. Everything else goes straight to the extension.
 function dispatch(tool, args, timeoutMs, device, sessionScope) {
   const extension = (t, a) => runTool(t, a, timeoutMs, device, sessionScope);
   if (tool === 'find') return runFind(extension, args, loadFindConfig(STATE_DIR), log);
+  if (tool === 'wait_for') return runWaitFor(extension, args);
+  if (tool === 'javascript_tool' && typeof args.text === 'string') args = { ...args, text: awaitBareAsyncIife(args.text) };
   if (tool === 'browser_batch') {
     log('browser_batch', `${Array.isArray(args.actions) ? args.actions.length : 0} actions, run by the bridge`);
     return runBatch((t, a) => dispatch(t, a, timeoutMs, device, sessionScope), args.actions);

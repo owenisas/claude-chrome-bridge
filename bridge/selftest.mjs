@@ -304,8 +304,8 @@ process.stdin.on('end', () => {
   const names = list.result.tools.map((t) => t.name);
   const expected = ['navigate', 'read_page', 'get_page_text', 'find', 'form_input', 'javascript_tool', 'computer', 'browser_batch',
     'resize_window', 'gif_creator', 'upload_image', 'file_upload', 'tabs_context_mcp', 'tabs_create_mcp', 'tabs_close_mcp',
-    'read_console_messages', 'read_network_requests', 'tab_groups', 'list_connected_browsers', 'select_browser'];
-  check('tools/list exposes the 17 extension tools + tab_groups + browser selection', expected.every((n) => names.includes(n)) && names.length === expected.length, names);
+    'read_console_messages', 'read_network_requests', 'tab_groups', 'list_connected_browsers', 'select_browser', 'wait_for'];
+  check('tools/list exposes the 17 extension tools + tab_groups + wait_for + browser selection', expected.every((n) => names.includes(n)) && names.length === expected.length, names);
   check('no allow/deny tool exposed', !names.some((n) => /allow|deny/.test(n)), names);
   check('every tool has an object inputSchema', list.result.tools.every((t) => t.inputSchema?.type === 'object'));
   const nav = list.result.tools.find((t) => t.name === 'navigate');

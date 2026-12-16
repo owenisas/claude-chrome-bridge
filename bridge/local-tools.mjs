@@ -187,6 +187,110 @@ export async function runFind(call, args, cfg, log = () => {}) {
   };
 }
 
+/**
+ * wait_for: poll the page until a condition holds, instead of a fixed
+ * `computer wait`. Conditions (all given ones must hold):
+ *   selector  CSS selector, searched in the document and in open shadow roots
+ *   visible   with selector: the element must also have a layout box
+ *   text      substring of the page's text (shadow roots included)
+ *   url       substring of location.href
+ *   js        an expression; truthy means met (promises are awaited)
+ *   gone      invert: wait until the selector/text is absent
+ * timeout (seconds, default 15, max 120) and interval (ms, default 300).
+ * On timeout it fails, which stops a batch; optional: true reports and goes on.
+ * Each poll is a separate javascript_tool call, so a navigation in between
+ * (the page context going away) only costs one poll.
+ */
+export const WAIT_FOR_MAX_S = 120;
+
+/**
+ * The extension evaluates code in REPL mode, where a script whose last value
+ * is a bare promise comes back as `{}`: `(async () => {...})()` is not
+ * awaited, though `await (async () => {...})()` and a top-level `return` are
+ * (checked in Chrome on 2026-12-16). When the whole snippet is one async IIFE,
+ * put the `await` in front so the caller gets the value.
+ */
+const BARE_ASYNC_IIFE = /^\(\s*async\b[\s\S]*\)\s*\(\s*\)\s*;?\s*$/;
+export function awaitBareAsyncIife(code) {
+  if (typeof code !== 'string') return code;
+  const t = code.trim();
+  return BARE_ASYNC_IIFE.test(t) ? `await ${t.replace(/;\s*$/, '')}` : code;
+}
+
+function waitProbe(c, js) {
+  // Returns "met" or "wait:<what is missing>". Plain words only: the
+  // extension blanks output that looks like a cookie or base64. The js
+  // condition is pasted in as source, not eval'd: Runtime.evaluate is exempt
+  // from the page's CSP and Trusted Types, eval() inside it is not.
+  const jsCheck = js === undefined ? '' : `
+  {
+    let v;
+    try { v = await (${js}
+    ); } catch (e) { return 'wait:js threw ' + String(e && e.message || e).slice(0, 100); }
+    if (!v) return 'wait:js returned ' + String(v).slice(0, 40);
+  }`;
+  return `await (async () => {
+  const c = ${JSON.stringify(c)};
+  let roots = null;
+  const shadowRoots = () => {
+    if (roots) return roots;
+    roots = [];
+    const walk = (root) => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { roots.push(el.shadowRoot); walk(el.shadowRoot); } };
+    walk(document);
+    return roots;
+  };
+  const shown = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+  const find = (sel) => {
+    const hits = [...document.querySelectorAll(sel)];
+    if (!hits.length) for (const r of shadowRoots()) hits.push(...r.querySelectorAll(sel));
+    return c.visible ? hits.find(shown) : hits[0];
+  };
+  const hasText = (t) => (document.body?.innerText || '').includes(t) || shadowRoots().some((r) => (r.textContent || '').includes(t));
+  if (c.url !== undefined && !location.href.includes(c.url)) return 'wait:url is ' + location.href.slice(0, 120);
+  if (c.selector !== undefined && !!find(c.selector) === !!c.gone) return c.gone ? 'wait:selector still present' : 'wait:selector not found';
+  if (c.text !== undefined && hasText(c.text) === !!c.gone) return c.gone ? 'wait:text still present' : 'wait:text not found';${jsCheck}
+  return 'met';
+})()`;
+}
+
+export async function runWaitFor(call, args = {}, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const { tabId, selector, text: txt, url, js, gone, visible, optional } = args;
+  const conds = { selector, text: txt, url, js };
+  const given = Object.entries(conds).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  if (!given.length) return failure('wait_for: give at least one of selector, text, url or js', 'input_invalid');
+  if (js !== undefined && typeof js !== 'string') return failure('wait_for: js must be a string expression', 'input_invalid');
+  const timeoutS = Math.min(Math.max(Number(args.timeout) || 15, 0.1), WAIT_FOR_MAX_S);
+  const interval = Math.min(Math.max(Number(args.interval) || 300, 100), 5000);
+  const what = given.map(([k, v]) => `${gone && (k === 'selector' || k === 'text') ? 'no ' : ''}${k} ${JSON.stringify(String(v).slice(0, 80))}`).join(' + ');
+  const { js: _js, ...plain } = Object.fromEntries(given);
+  const probe = waitProbe({ ...plain, gone: !!gone, visible: !!visible }, js === undefined || js === '' ? undefined : js);
+  const t0 = Date.now();
+  let last = 'not checked yet';
+  let polls = 0;
+  for (;;) {
+    polls++;
+    const r = await call('javascript_tool', { action: 'javascript_exec', text: probe, tabId });
+    const out = blocksOf(r).filter((b) => b.type === 'text' && !isTrailer(b)).map((b) => b.text.trim()).join(' ');
+    if (failed(r)) {
+      // polling again won't change these: a denial, a closed tab, a typo in js
+      if (/permission/i.test(String(r.error_code)) || /Permission denied|No tab with id/i.test(out)) return r;
+      if (/SyntaxError/.test(out)) return failure(`wait_for: js is not a valid expression (${out.slice(0, 160)})`, 'input_invalid');
+      // a navigation or a page still loading: try again on the next poll
+      last = out.slice(0, 160) || 'page not ready';
+    } else if (out === 'met') {
+      const s = ((Date.now() - t0) / 1000).toFixed(1);
+      return { content: [text(`met after ${s}s (${polls} poll${polls === 1 ? '' : 's'}): ${what}`)] };
+    } else {
+      last = out.startsWith('wait:') ? out.slice(5) : (out.slice(0, 160) || 'no answer');
+    }
+    const left = timeoutS * 1000 - (Date.now() - t0);
+    if (left <= 0) break;
+    await sleep(Math.min(interval, left));   // the last poll lands on the deadline
+  }
+  const msg = `timed out after ${timeoutS}s waiting for ${what} (last: ${last})`;
+  return optional ? { content: [text(`${msg}; optional, continuing`)] } : failure(`wait_for ${msg}`, 'wait_timeout');
+}
+
 // per-action noise the extension appends; the batch adds one tab context at the end
 const isTrailer = (b) => b.type === 'text' && /^\s*(Tab Context:|<system-reminder>)/.test(b.text);
 

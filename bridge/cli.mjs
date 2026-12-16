@@ -35,7 +35,13 @@ function usage() {
   scroll [--tab N] --direction up|down|left|right [--amount N] [--ref ref_N]
   drag --from X,Y --to X,Y [--tab N]
   fill --ref ref_N --value <v> [--tab N]   set form value (form_input)
-  js <code> [--tab N]             execute JavaScript in the page
+  js <code> [--tab N]             execute JavaScript in the page (promises are awaited)
+  wait [--tab N] (--selector S | --text T | --url U | --js EXPR) [--gone] [--visible] [--timeout SEC]
+                                  poll until the page is ready (wait_for); exits non-zero on timeout
+  put --file PATH [--var NAME] [--tab N]   copy a local file into window.NAME (default __ccbIn), checksum-verified
+  save --file PATH [--js EXPR] [--tab N] [--head N]
+                                  copy page text (EXPR, default document.body.innerText) to a local file,
+                                  past the 1,000-char tool cut; prints only the size
   console --tab N [--errors] [--pattern P] [--limit N] [--clear]
   network --tab N [--pattern P] [--limit N] [--clear]
   screenshot [--tab N] [--file path] [--scale 0.1-1]
@@ -121,6 +127,13 @@ async function tool(name, args = {}, timeoutMs) {
     throw err;
   }
   return body.result;
+}
+
+// FNV-1a over UTF-16 code units, the same loop `put` runs in the page
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16);
 }
 
 function num(v) {
@@ -306,6 +319,79 @@ try {
       if (!code) throw new Error('usage: js <code>');
       const r = await tool('javascript_tool', { action: 'javascript_exec', text: code, tabId: num(flags.tab) });
       printResult(r, flags);
+      break;
+    }
+
+    case 'put': {
+      // a local file into a page variable, in chunks the model never sees
+      const file = typeof flags.file === 'string' ? flags.file : null;
+      const name = typeof flags.var === 'string' ? flags.var : '__ccbIn';
+      if (!file || !/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error('usage: put --file PATH [--var NAME] [--tab N]');
+      const text = fs.readFileSync(file, 'utf8');
+      const tabId = num(flags.tab);
+      const js = async (code) => textOf(await tool('javascript_tool', { action: 'javascript_exec', text: code, tabId }));
+      await js(`window.${name} = ''; 'ok'`);
+      const cps = Array.from(text);
+      for (let i = 0; i < cps.length; i += 60000) {
+        const enc = encodeURIComponent(cps.slice(i, i + 60000).join(''));
+        await js(`window.${name} += decodeURIComponent(${JSON.stringify(enc)}); 'ok'`);
+      }
+      const want = `${text.length} ${fnv1a(text)}`;
+      const got = (await js(`(() => { const s = window.${name}; let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return s.length + ' ' + h.toString(16); })()`)).split('\n')[0].trim();
+      if (got !== want) throw new Error(`put: page copy differs (page ${got}, file ${want})`);
+      console.log(`put ${text.length} chars of ${file} into window.${name} (checksum matches)`);
+      break;
+    }
+
+    case 'save': {
+      // page text out to a local file: chunks are URI-encoded and prefixed so
+      // the extension's 1,000-char cut and its cookie/base64 filters leave them alone
+      const file = typeof flags.file === 'string' ? flags.file : null;
+      if (!file) throw new Error('usage: save --file PATH [--js EXPR] [--tab N] [--head N]');
+      const expr = typeof flags.js === 'string' ? flags.js : 'document.body.innerText';
+      const tabId = num(flags.tab);
+      const js = async (code) => textOf(await tool('javascript_tool', { action: 'javascript_exec', text: code, tabId }));
+      const first = await js(`await (async () => { const v = await (${expr}\n); window.__ccbSave = typeof v === 'string' ? v : JSON.stringify(v); return 'len ' + window.__ccbSave.length; })()`);
+      const m = /len (\d+)/.exec(first);
+      if (!m) throw new Error(`save: expression failed: ${first.slice(0, 200)}`);
+      const total = Number(m[1]);
+      if (total > 5_000_000 && !flags.force) throw new Error(`save: ${total} chars; pass --force for more than 5 MB`);
+      let out = '';
+      let off = 0;
+      while (off < total) {
+        const raw = await js(`(() => { const s = window.__ccbSave, out = {}; let i = ${off}, n = 0;
+  while (i < s.length && n < 40) {
+    let e = '', j = i;
+    while (j < s.length) { const ch = String.fromCodePoint(s.codePointAt(j)); let c; try { c = encodeURIComponent(ch); } catch { c = '%EF%BF%BD'; } if (e.length + c.length > 960) break; e += c; j += ch.length; }
+    out['c' + String(n).padStart(2, '0')] = '~' + e; n++; i = j;
+  }
+  out.next = String(i); return out; })()`);
+        const json = raw.split(/\n\s*Tab Context:/)[0];
+        const body = JSON.parse(json.slice(json.indexOf('{'), json.lastIndexOf('}') + 1));
+        const keys = Object.keys(body).filter((k) => /^c\d+$/.test(k)).sort();
+        for (const k of keys) {
+          if (!body[k].startsWith('~')) throw new Error(`save: chunk ${k} was altered by the extension (${body[k].slice(0, 40)})`);
+          out += decodeURIComponent(body[k].slice(1));
+        }
+        const next = Number(body.next);
+        if (!(next > off)) throw new Error('save: no progress');
+        off = next;
+      }
+      await js(`delete window.__ccbSave; 'ok'`);
+      if (out.length !== total) throw new Error(`save: got ${out.length} of ${total} chars`);
+      fs.writeFileSync(file, out);
+      console.log(`saved ${total} chars to ${file}`);
+      if (flags.head) console.log(out.slice(0, Number(flags.head) || 300));
+      break;
+    }
+
+    case 'wait': {
+      const cond = {};
+      for (const k of ['selector', 'text', 'url', 'js']) if (typeof flags[k] === 'string') cond[k] = flags[k];
+      if (!Object.keys(cond).length) throw new Error('usage: wait (--selector S | --text T | --url U | --js EXPR) [--gone] [--visible] [--timeout SEC]');
+      const timeout = flags.timeout === undefined ? 15 : Number(flags.timeout);
+      const r = await tool('wait_for', { ...cond, tabId: num(flags.tab), gone: !!flags.gone, visible: !!flags.visible, timeout }, (timeout + 15) * 1000);
+      printResult(r, flags);   // a timeout throws in tool(), so the exit code is 1
       break;
     }
 
